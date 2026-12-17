@@ -16,6 +16,14 @@ runtime version (declared as a dependency in `requirements.txt`).
   `CommitOpcode*` and `CommitProgram`, which the commit-program views read; earlier wheels call
   them `ValueOpcode*` and `ValueProgram`.
 
+### Fixed
+
+- **`cdbe` opens a commit of millions of documents in half the time** (dsviper-components-qml). The
+  commit-program model formatted every opcode at open and at each state change: with a commit
+  writing 4.1 million documents, the database took 22 s to open, and the model's refresh at each
+  state change 6.7 s. A row is now formatted the first time the view shows it: the open takes 10 s,
+  the time of the commit state.
+
 ## [1.2.0] - 2026-06-17
 
 First standalone release of the Database / CommitDatabase tooling (QML port).

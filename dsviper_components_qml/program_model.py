@@ -32,7 +32,8 @@ class ProgramModel(QAbstractTableModel):
         super().__init__(parent)
         self._store = None
         self._opcodes: list[CommitOpcode] = []
-        self._rows: list[dict] = []  # pre-computed row data
+        self._definitions = None
+        self._rows: dict[int, dict] = {}  # rows formatted on demand, only those the view asked for
 
         # Header info
         self._label = ""
@@ -86,16 +87,19 @@ class ProgramModel(QAbstractTableModel):
 
     # --- QAbstractTableModel ---
     def rowCount(self, parent=QModelIndex()):
-        return len(self._rows)
+        return len(self._opcodes)
 
     def columnCount(self, parent=QModelIndex()):
         return len(self.COLUMNS)
 
     def data(self, index, role=Qt.ItemDataRole.DisplayRole):
-        if not index.isValid() or index.row() >= len(self._rows):
+        if not index.isValid() or index.row() >= len(self._opcodes):
             return None
         if role == Qt.ItemDataRole.DisplayRole:
-            row = self._rows[index.row()]
+            row = self._rows.get(index.row())
+            if row is None:
+                row = self._opcode_to_row(self._opcodes[index.row()], self._definitions)
+                self._rows[index.row()] = row
             key = self._COLUMN_KEYS[index.column()]
             return row.get(key, "")
         return None
@@ -130,20 +134,18 @@ class ProgramModel(QAbstractTableModel):
         self._target_id = header.target_commit_id().encoded() if header.target_commit_id().is_valid() else ""
         self.headerChanged.emit()
 
-        # Opcodes
-        self._opcodes.clear()
+        # Opcodes: the rows are formatted when the view asks for them
+        opcodes: list[CommitOpcode] = []
         if self._use_trace:
-            self._opcodes = self._store.state().traced_opcodes()
+            opcodes = self._store.state().traced_opcodes()
         else:
             if commit.program():
-                self._opcodes = commit.program().all_opcodes()
+                opcodes = commit.program().all_opcodes()
 
-        # Build rows
-        defs = db.definitions()
         self.beginResetModel()
+        self._opcodes = opcodes
+        self._definitions = db.definitions()
         self._rows.clear()
-        for opcode in self._opcodes:
-            self._rows.append(self._opcode_to_row(opcode, defs))
         self.endResetModel()
 
         # Auto-select first
@@ -159,9 +161,10 @@ class ProgramModel(QAbstractTableModel):
         self._label = self._date = self._commit_type = ""
         self._commit_id = self._parent_id = self._target_id = ""
         self.headerChanged.emit()
-        self._opcodes.clear()
-        if self._rows:
+        if self._opcodes:
             self.beginResetModel()
+            self._opcodes = []
+            self._definitions = None
             self._rows.clear()
             self.endResetModel()
         self._set_value_html("")
